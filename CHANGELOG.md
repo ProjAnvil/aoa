@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-06
+
 ### Added
 
 - MCP tool loading through `AOA_MCP_CONFIG` or `AOA_MCP_CONFIG_PATH`.
   Tools pass through the AOA classifier and HITL middleware.
 - ConnectRPC `aoa.v1.Control` service with `Enqueue` and `Approve`.
   The service supports Connect, gRPC, and gRPC-Web on the existing HTTP port.
+- Optional bearer-token authentication for RPC through `AOA_RPC_TOKEN`.
+- Proto generation through `make proto`.
 
 ### Changed
 
@@ -22,11 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove both local `replace` directives from `go.mod`.
 - Remove the `langchain_golang` bind mounts from the compose examples.
 
+### Security
+
+- External MCP tools stay behind the AOA permission classifier.
+- Deferred MCP tools use the existing HITL middleware.
+- Approval decisions remain restricted to `Approve` and `/approvals`.
+
 ### Verification
 
-- `make check`: tidy, fmt, vet, `-race`, and 92.9% coverage pass.
+- `make check`: tidy, fmt, vet, `-race`, and 93.0% coverage pass.
 - `make fuzz`: `FuzzCloudEventsDecoder` pass.
 - Eight of eight compose files pass `docker compose config`.
+- English-only scan passes for code, comments, and test assertions.
 
 ## [v0.1.1] - 2026-11-27
 
@@ -118,6 +129,7 @@ built on [ProjAnvil/langchain-golang](https://github.com/ProjAnvil/langchain-gol
 - The v0.1.0 tag and its source archives omit `internal/memory/`. Builds from
   that tag fail. Use v0.1.1.
 
-[Unreleased]: https://github.com/ProjAnvil/aoa/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/ProjAnvil/aoa/compare/v0.2.0...HEAD
+[v0.2.0]: https://github.com/ProjAnvil/aoa/compare/v0.1.1...v0.2.0
 [v0.1.1]: https://github.com/ProjAnvil/aoa/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/ProjAnvil/aoa/releases/tag/v0.1.0
