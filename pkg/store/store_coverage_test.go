@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 // newClosedStore returns a Store whose database handle has been closed.

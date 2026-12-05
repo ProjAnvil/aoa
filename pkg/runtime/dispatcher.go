@@ -9,16 +9,24 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
+
+// DeliverFunc sends one outbox message to a host-owned sink. Returning an
+// error keeps the row pending for the next tick. The host owns idempotency
+// at its sink; aoa supplies a stable message ID for that key.
+type DeliverFunc func(ctx context.Context, msg store.OutboxMessage) error
 
 // DispatcherConfig wires the outbound delivery loop.
 type DispatcherConfig struct {
-	Store       *store.Store
-	Webhook     string
-	Client      *http.Client
+	Store   *store.Store
+	Webhook string
+	Client  *http.Client
+	// Deliver replaces the webhook and log sinks. Use it when aoa runs inside
+	// a host process that renders messages into its own session or channel.
+	Deliver     DeliverFunc
 	Poll        time.Duration
 	Limit       int
 	MinInterval time.Duration
@@ -106,6 +114,13 @@ func (d *Dispatcher) Tick(ctx context.Context) (int, error) {
 }
 
 func (d *Dispatcher) deliver(ctx context.Context, m store.OutboxMessage) error {
+	if d.cfg.Deliver != nil {
+		return d.cfg.Deliver(ctx, m)
+	}
+	return d.deliverBuiltin(ctx, m)
+}
+
+func (d *Dispatcher) deliverBuiltin(ctx context.Context, m store.OutboxMessage) error {
 	body, err := json.Marshal(map[string]any{
 		"id":         m.ID,
 		"session_id": m.SessionID,

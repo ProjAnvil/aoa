@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 // DaprDecoder adapts Dapr pub/sub. Dapr delivers CloudEvents to the route

@@ -11,7 +11,7 @@ import (
 
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 // eventData is the optional aoa payload inside a CloudEvent.

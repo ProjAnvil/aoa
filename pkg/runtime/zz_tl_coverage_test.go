@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/projanvil/aoa/internal/agent"
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/agent"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 func TLRunAndCancel(t *testing.T, fn func(context.Context) error) {

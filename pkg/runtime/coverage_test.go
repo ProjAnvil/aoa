@@ -14,10 +14,10 @@ import (
 
 	"github.com/projanvil/langchain-golang/langgraph/types"
 
-	"github.com/projanvil/aoa/internal/agent"
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/agent"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 // fileStore opens a file-backed store plus a second connection to the same

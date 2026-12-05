@@ -14,9 +14,9 @@ import (
 	coretools "github.com/projanvil/langchain-golang/core/tools"
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 type tlProxy struct {

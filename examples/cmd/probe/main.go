@@ -29,7 +29,7 @@ import (
 	"github.com/projanvil/langchain-golang/langgraph/prebuilt"
 	_ "github.com/projanvil/langchain-golang/partners/ollama" // registers "ollama"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 func main() {

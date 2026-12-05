@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 // WebhookDecoder adapts a plain JSON or text webhook. Monitoring platforms,

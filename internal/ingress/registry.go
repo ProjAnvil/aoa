@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // Decoder is the Strategy interface for one wire protocol. Implementations

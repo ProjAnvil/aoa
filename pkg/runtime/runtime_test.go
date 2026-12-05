@@ -11,11 +11,11 @@ import (
 	"github.com/projanvil/langchain-golang/core/messages"
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 
-	"github.com/projanvil/aoa/internal/agent"
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/agent"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 type fakeProxy struct{ calls int }

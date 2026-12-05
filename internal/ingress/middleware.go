@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // Middleware is one link in the Chain of Responsibility. Chain applies the

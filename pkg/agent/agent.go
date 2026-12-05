@@ -16,10 +16,10 @@ import (
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 	"github.com/projanvil/langchain-golang/langgraph/prebuilt"
 
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // runOnce enforces one outbound message per run. A retried event must not
@@ -56,7 +56,15 @@ type Scope struct {
 	Approved       bool
 	ExtraTools     []coretools.Tool
 	ExtraHITL      map[string]middleware.InterruptConfig
-	sent           *runOnce
+	// ExtraSystemPrompt appends operator instructions to the default prompt.
+	ExtraSystemPrompt string
+	// Middleware replaces the default HITL middleware when set. A host that
+	// owns its approval flow passes its own middleware here. It must handle
+	// any deferred tool it registers, including aoa_rollback.
+	Middleware []any
+	// AgentOptions appends native langchain agent options after the defaults.
+	AgentOptions []agents.AgentOption
+	sent         *runOnce
 }
 
 func (s *Scope) now() time.Time {
@@ -89,9 +97,58 @@ func Build(model language.ChatModel, saver checkpoint.Saver, scope Scope) (*agen
 		scope.RecursionLimit = 64
 	}
 
+	system, err := buildSystemPrompt(scope)
+	if err != nil {
+		return nil, err
+	}
+
+	tools, err := buildTools(scope)
+	if err != nil {
+		return nil, err
+	}
+
+	mw := scope.Middleware
+	if mw == nil {
+		hitlConfig := map[string]middleware.InterruptConfig{
+			"aoa_rollback": {
+				AllowedDecisions: []middleware.DecisionType{
+					middleware.DecisionApprove,
+					middleware.DecisionReject,
+				},
+				Description: "Production change requires human approval.",
+			},
+		}
+		for name, cfg := range scope.ExtraHITL {
+			if name == "" {
+				return nil, fmt.Errorf("agent: extra HITL name is empty")
+			}
+			if _, exists := hitlConfig[name]; exists {
+				return nil, fmt.Errorf("agent: duplicate HITL tool %q", name)
+			}
+			hitlConfig[name] = cfg
+		}
+		mw = []any{middleware.NewInterruptHumanInTheLoopMiddleware(hitlConfig)}
+	}
+
+	opts := []agents.AgentOption{
+		agents.WithAgentCheckpointer(saver),
+		agents.WithAgentSystemPrompt(system),
+		agents.WithAgentMiddleware(mw...),
+		agents.WithAgentRecursionLimit(scope.RecursionLimit),
+	}
+	opts = append(opts, scope.AgentOptions...)
+
+	return prebuilt.CreateReactAgent(model, tools, opts...)
+}
+
+// buildSystemPrompt keeps the default instructions intact and appends host
+// instructions at the end. A host can add rules but cannot erase the run
+// contract: one outbox message, no streamed reasoning, timers owned by the
+// scheduler.
+func buildSystemPrompt(scope Scope) (string, error) {
 	bundle, err := scope.Memory.ContextBundle()
 	if err != nil {
-		return nil, fmt.Errorf("agent: load memory bundle: %w", err)
+		return "", fmt.Errorf("agent: load memory bundle: %w", err)
 	}
 	system := bundle + fmt.Sprintf(`
 ## Run context
@@ -105,38 +162,10 @@ Do not stream intermediate reasoning to the user. Use aoa_set_timer to
 schedule the next check; you do not hold a timer yourself.
 Store only facts that cannot be queried elsewhere. Store pointers for the rest.
 `, scope.SessionID, scope.TaskID, scope.now().UTC().Format(time.RFC3339))
-
-	tools, err := buildTools(scope)
-	if err != nil {
-		return nil, err
+	if scope.ExtraSystemPrompt != "" {
+		system += "\n## Host instructions\n" + scope.ExtraSystemPrompt + "\n"
 	}
-
-	hitlConfig := map[string]middleware.InterruptConfig{
-		"aoa_rollback": {
-			AllowedDecisions: []middleware.DecisionType{
-				middleware.DecisionApprove,
-				middleware.DecisionReject,
-			},
-			Description: "Production change requires human approval.",
-		},
-	}
-	for name, cfg := range scope.ExtraHITL {
-		if name == "" {
-			return nil, fmt.Errorf("agent: extra HITL name is empty")
-		}
-		if _, exists := hitlConfig[name]; exists {
-			return nil, fmt.Errorf("agent: duplicate HITL tool %q", name)
-		}
-		hitlConfig[name] = cfg
-	}
-	hitl := middleware.NewInterruptHumanInTheLoopMiddleware(hitlConfig)
-
-	return prebuilt.CreateReactAgent(model, tools,
-		agents.WithAgentCheckpointer(saver),
-		agents.WithAgentSystemPrompt(system),
-		agents.WithAgentMiddleware(hitl),
-		agents.WithAgentRecursionLimit(scope.RecursionLimit),
-	)
+	return system, nil
 }
 
 // DescribeToolCall makes a stable text label for a pending approval card.

@@ -29,17 +29,17 @@ import (
 	_ "github.com/projanvil/langchain-golang/partners/openai"
 	_ "github.com/projanvil/langchain-golang/partners/openaicompat"
 
-	"github.com/projanvil/aoa/internal/agent"
 	"github.com/projanvil/aoa/internal/httpserver"
 	"github.com/projanvil/aoa/internal/ingress"
 	"github.com/projanvil/aoa/internal/mcpbridge"
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
 	"github.com/projanvil/aoa/internal/rpc"
 	"github.com/projanvil/aoa/internal/rpc/aoav1/aoav1connect"
-	"github.com/projanvil/aoa/internal/runtime"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/agent"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
+	"github.com/projanvil/aoa/pkg/runtime"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 func env(key, fallback string) string {

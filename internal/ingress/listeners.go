@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // BrokerEvent builds a canonical event from an opaque broker message. A

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 func TestAckFenceRejectsStaleOwner(t *testing.T) {

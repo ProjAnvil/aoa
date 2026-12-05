@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-06
+
+Minor release. It opens the control plane for host agents that embed AOA,
+such as a scheduled-task agent in another product.
+
+### Added
+
+- Public packages under `pkg/`: `aoa`, `store`, `runtime`, `agent`, `memory`,
+  `permission`, and `telemetry`. A host module can import them directly.
+  The HTTP, ingress, RPC, and MCP adapters stay in `internal/`.
+- Timer management API in `pkg/store`: `ListTimers`, `GetTimer`,
+  `CancelTimer`, and `UpdateTimer`. A host UI or another agent can list,
+  reschedule, and cancel durable timers.
+- `name`, `created_at`, and `last_fired_at` columns on `timers`. An automatic
+  migration upgrades older databases. `DueTimers` skips cancelled rows.
+  `MarkTimerFired` records the last fire time. `Prune` removes cancelled rows.
+- `store.FromDB(db)` shares one SQLite file with a host database. `Close` on
+  such a Store leaves the host connection open.
+- `agent.Scope.ExtraSystemPrompt` appends host instructions after the default
+  run contract. `agent.Scope.Middleware` replaces the default HITL stack.
+  `agent.Scope.AgentOptions` appends native langchain agent options.
+- `runtime.DispatcherConfig.Deliver` sends outbox messages to a host-owned
+  sink. A failed delivery keeps the row pending for the next tick.
+- Embedding guides in both README files. The guides state the lease rule:
+  run the inbox, scheduler, and dispatcher loops once per deployment.
+
+### Changed
+
+- Move seven core packages from `internal/` to `pkg/`. All imports and
+  documentation references follow the new paths.
+- Keep the five primitive tools mandatory. Host tools stay additive through
+  `ExtraTools`.
+
+### Verification
+
+- `make check`: tidy, fmt, vet, `-race`, and 93.0% coverage pass.
+- `make fuzz`: `FuzzCloudEventsDecoder` pass.
+- New unit tests cover timer management, schema migration, `FromDB`,
+  host prompt and middleware seams, dispatcher injection, and error paths.
+
+### Upgrade notes
+
+- Import paths change from `github.com/projanvil/aoa/internal/<pkg>` to
+  `github.com/projanvil/aoa/pkg/<pkg>` for the seven public packages.
+- No environment variable changes. No schema data loss.
+
 ## [v0.2.0] - 2026-12-06
 
 ### Added

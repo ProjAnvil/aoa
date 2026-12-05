@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 const schemaSQL = `
@@ -38,13 +38,16 @@ CREATE TABLE IF NOT EXISTS inbox (
 CREATE INDEX IF NOT EXISTS inbox_pending ON inbox(status, created_at);
 
 CREATE TABLE IF NOT EXISTS timers (
-    id           TEXT PRIMARY KEY,
-    session_id   TEXT NOT NULL,
-    kind         TEXT NOT NULL,
-    due_at       INTEGER NOT NULL,
-    interval_sec INTEGER NOT NULL DEFAULT 0,
-    payload      TEXT NOT NULL DEFAULT '',
-    status       TEXT NOT NULL DEFAULT 'pending'
+    id            TEXT PRIMARY KEY,
+    session_id    TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    name          TEXT NOT NULL DEFAULT '',
+    due_at        INTEGER NOT NULL,
+    interval_sec  INTEGER NOT NULL DEFAULT 0,
+    payload       TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'pending',
+    created_at    INTEGER NOT NULL DEFAULT 0,
+    last_fired_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS timers_due ON timers(status, due_at);
 
@@ -85,7 +88,8 @@ CREATE TABLE IF NOT EXISTS leases (
 // Store is a SQLite-backed control plane. One connection serializes writes,
 // which keeps the lease CAS and event claims atomic without extra locking.
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	ownsDB bool
 }
 
 // Open creates the database at path and applies the schema. Use ":memory:"
@@ -96,13 +100,34 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("store: open %q: %w", path, err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schemaSQL); err != nil {
+	s, err := FromDB(db)
+	if err != nil {
 		_ = db.Close()
+		return nil, err
+	}
+	s.ownsDB = true
+	return s, nil
+}
+
+// FromDB applies the aoa schema to an existing connection and returns a Store
+// backed by it. Use it to keep aoa tables in the same SQLite file as a host
+// database. The host owns the connection: Store.Close does not close it.
+//
+// Claim and lease operations assume one writer at a time. Open sets
+// MaxOpenConns(1) on its own handle. FromDB leaves the host pool unchanged,
+// so the host must serialize writers or accept claim retries.
+func FromDB(db *sql.DB) (*Store, error) {
+	if db == nil {
+		return nil, errors.New("store: nil database")
+	}
+	if _, err := db.Exec(schemaSQL); err != nil {
 		return nil, fmt.Errorf("store: apply schema: %w", err)
 	}
 	if err := ensureInboxColumns(db); err != nil {
-		_ = db.Close()
 		return nil, fmt.Errorf("store: migrate inbox: %w", err)
+	}
+	if err := ensureTimerColumns(db); err != nil {
+		return nil, fmt.Errorf("store: migrate timers: %w", err)
 	}
 	return &Store{db: db}, nil
 }
@@ -168,8 +193,53 @@ func ensureInboxColumns(db *sql.DB) error {
 	return nil
 }
 
-// Close releases the database handle.
-func (s *Store) Close() error { return s.db.Close() }
+// ensureTimerColumns upgrades databases created before the management
+// columns existed. Old rows get empty names and zero timestamps.
+func ensureTimerColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(timers)`)
+	if err != nil {
+		return err
+	}
+	columns := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull int
+		var dflt any
+		var pk int
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		columns[name] = true
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	adds := []struct{ name, stmt string }{
+		{"name", `ALTER TABLE timers ADD COLUMN name TEXT NOT NULL DEFAULT ''`},
+		{"created_at", `ALTER TABLE timers ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0`},
+		{"last_fired_at", `ALTER TABLE timers ADD COLUMN last_fired_at INTEGER NOT NULL DEFAULT 0`},
+	}
+	for _, add := range adds {
+		if columns[add.name] {
+			continue
+		}
+		if _, err := db.Exec(add.stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Close releases the database handle. A Store from FromDB leaves the host
+// connection open; the host closes it during shutdown.
+func (s *Store) Close() error {
+	if !s.ownsDB {
+		return nil
+	}
+	return s.db.Close()
+}
 
 // Enqueue inserts an event once. A duplicate SourceID is silently ignored,
 // which makes at-least-once delivery from a Knative Broker safe.
@@ -392,24 +462,51 @@ WHERE id=? AND status='claimed'`
 }
 
 // Timer is a durable wake-up request written by the agent during a run.
+// Status is pending, fired, or cancelled. CreatedAt and LastFiredAt are
+// zero when the row predates the management columns.
 type Timer struct {
 	ID          string
 	SessionID   string
 	Kind        aoa.TimerKind
+	Name        string
 	DueAt       time.Time
 	IntervalSec int
 	Payload     string
+	Status      string
+	CreatedAt   time.Time
+	LastFiredAt time.Time
+}
+
+func timerTime(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
+}
+
+func (s *Store) scanTimers(rows *sql.Rows) ([]Timer, error) {
+	var out []Timer
+	for rows.Next() {
+		var t Timer
+		var due, created, fired int64
+		var kind, status string
+		if err := rows.Scan(&t.ID, &t.SessionID, &kind, &t.Name, &due,
+			&t.IntervalSec, &t.Payload, &status, &created, &fired); err != nil {
+			return nil, err
+		}
+		t.Kind = aoa.TimerKind(kind)
+		t.Status = status
+		t.DueAt = time.UnixMilli(due)
+		t.CreatedAt = timerTime(created)
+		t.LastFiredAt = timerTime(fired)
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // AddTimer persists a follow-up or periodic timer. The scheduler, not the
 // model, owns the actual wake-up.
-func (s *Store) AddTimer(ctx context.Context, t Timer) error {
-	if t.ID == "" {
-		t.ID = uuid.NewString()
-	}
-	if t.Kind == "" {
-		t.Kind = aoa.TimerFollowUp
-	}
+func validateTimer(t Timer) error {
 	if t.Kind == aoa.TimerPeriodic && t.IntervalSec <= 0 {
 		return errors.New("store: periodic timer requires a positive interval")
 	}
@@ -422,43 +519,156 @@ func (s *Store) AddTimer(ctx context.Context, t Timer) error {
 	if len(t.Payload) > 4096 {
 		return errors.New("store: timer payload exceeds 4096 bytes")
 	}
+	if len(t.Name) > 256 {
+		return errors.New("store: timer name exceeds 256 bytes")
+	}
+	return nil
+}
+
+func (s *Store) AddTimer(ctx context.Context, t Timer) error {
+	if t.ID == "" {
+		t.ID = uuid.NewString()
+	}
+	if t.Kind == "" {
+		t.Kind = aoa.TimerFollowUp
+	}
+	if err := validateTimer(t); err != nil {
+		return err
+	}
+	created := t.CreatedAt
+	if created.IsZero() {
+		created = time.Now()
+	}
 	// INSERT OR IGNORE makes the deterministic timer id idempotent when a run
 	// replays after a crash between the side effect and the inbox Ack.
 	_, err := s.db.ExecContext(ctx, `
-INSERT OR IGNORE INTO timers(id, session_id, kind, due_at, interval_sec, payload, status)
-VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-		t.ID, t.SessionID, string(t.Kind), t.DueAt.UnixMilli(),
-		t.IntervalSec, t.Payload)
+INSERT OR IGNORE INTO timers(id, session_id, kind, name, due_at, interval_sec, payload, status, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+		t.ID, t.SessionID, string(t.Kind), t.Name, t.DueAt.UnixMilli(),
+		t.IntervalSec, t.Payload, created.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("store: add timer: %w", err)
 	}
 	return nil
 }
 
-// DueTimers returns timers whose due time has passed.
+// DueTimers returns timers whose due time has passed. Cancelled rows stay
+// out forever; the status predicate is the cancellation contract.
 func (s *Store) DueTimers(ctx context.Context, now time.Time, limit int) ([]Timer, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id, session_id, kind, due_at, interval_sec, payload
+SELECT id, session_id, kind, name, due_at, interval_sec, payload, status, created_at, last_fired_at
 FROM timers WHERE status='pending' AND due_at <= ? ORDER BY due_at LIMIT ?`,
 		now.UnixMilli(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: select due timers: %w", err)
 	}
 	defer rows.Close()
-	var out []Timer
-	for rows.Next() {
-		var t Timer
-		var due int64
-		var kind string
-		if err := rows.Scan(&t.ID, &t.SessionID, &kind, &due,
-			&t.IntervalSec, &t.Payload); err != nil {
-			return nil, fmt.Errorf("store: scan due timer: %w", err)
-		}
-		t.Kind = aoa.TimerKind(kind)
-		t.DueAt = time.UnixMilli(due)
-		out = append(out, t)
+	out, err := s.scanTimers(rows)
+	if err != nil {
+		return nil, fmt.Errorf("store: scan due timer: %w", err)
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+// ListTimers returns every timer in a session, newest due date last. An empty
+// sessionID lists all sessions, which is what a management UI needs.
+func (s *Store) ListTimers(ctx context.Context, sessionID string) ([]Timer, error) {
+	query := `
+SELECT id, session_id, kind, name, due_at, interval_sec, payload, status, created_at, last_fired_at
+FROM timers`
+	var args []any
+	if sessionID != "" {
+		query += ` WHERE session_id=?`
+		args = append(args, sessionID)
+	}
+	query += ` ORDER BY due_at, id`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: list timers: %w", err)
+	}
+	defer rows.Close()
+	out, err := s.scanTimers(rows)
+	if err != nil {
+		return nil, fmt.Errorf("store: scan timers: %w", err)
+	}
+	return out, nil
+}
+
+// GetTimer reads one timer by id.
+func (s *Store) GetTimer(ctx context.Context, id string) (Timer, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT id, session_id, kind, name, due_at, interval_sec, payload, status, created_at, last_fired_at
+FROM timers WHERE id=?`, id)
+	if err != nil {
+		return Timer{}, fmt.Errorf("store: get timer %q: %w", id, err)
+	}
+	defer rows.Close()
+	out, err := s.scanTimers(rows)
+	if err != nil {
+		return Timer{}, fmt.Errorf("store: scan timer %q: %w", id, err)
+	}
+	if len(out) == 0 {
+		return Timer{}, ErrTimerNotFound
+	}
+	return out[0], nil
+}
+
+// ErrTimerNotFound is returned when a timer id does not exist.
+var ErrTimerNotFound = errors.New("store: timer not found")
+
+// CancelTimer stops future wake-ups without deleting the row. Cancelling an
+// already cancelled or fired timer is a no-op; an unknown id is an error.
+func (s *Store) CancelTimer(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE timers SET status='cancelled' WHERE id=? AND status='pending'`, id)
+	if err != nil {
+		return fmt.Errorf("store: cancel timer %q: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: cancel timer rows affected: %w", err)
+	}
+	if n == 0 {
+		var status string
+		err := s.db.QueryRowContext(ctx, `SELECT status FROM timers WHERE id=?`, id).Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrTimerNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("store: check timer %q: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// UpdateTimer replaces the mutable schedule fields of a timer. Status and
+// timestamps are preserved; a cancelled timer stays cancelled. The caller
+// supplies a full Timer so partial state cannot silently reset the schedule.
+func (s *Store) UpdateTimer(ctx context.Context, t Timer) error {
+	if t.ID == "" {
+		return errors.New("store: timer id is required")
+	}
+	if t.Kind == "" {
+		t.Kind = aoa.TimerFollowUp
+	}
+	if err := validateTimer(t); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `
+UPDATE timers SET kind=?, name=?, due_at=?, interval_sec=?, payload=?
+WHERE id=?`,
+		string(t.Kind), t.Name, t.DueAt.UnixMilli(), t.IntervalSec, t.Payload, t.ID)
+	if err != nil {
+		return fmt.Errorf("store: update timer %q: %w", t.ID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: update timer rows affected: %w", err)
+	}
+	if n == 0 {
+		return ErrTimerNotFound
+	}
+	return nil
 }
 
 // MarkTimerFired closes a one-shot timer or advances a periodic one. The
@@ -466,13 +676,15 @@ FROM timers WHERE status='pending' AND due_at <= ? ORDER BY due_at LIMIT ?`,
 func (s *Store) MarkTimerFired(ctx context.Context, t Timer) error {
 	var res sql.Result
 	var err error
+	now := time.Now().UnixMilli()
 	if t.Kind == aoa.TimerPeriodic {
 		res, err = s.db.ExecContext(ctx, `
-UPDATE timers SET due_at=due_at + ? WHERE id=? AND status='pending'`,
-			t.IntervalSec*1000, t.ID)
+UPDATE timers SET due_at=due_at + ?, last_fired_at=? WHERE id=? AND status='pending'`,
+			t.IntervalSec*1000, now, t.ID)
 	} else {
-		res, err = s.db.ExecContext(ctx,
-			`UPDATE timers SET status='fired' WHERE id=? AND status='pending'`, t.ID)
+		res, err = s.db.ExecContext(ctx, `
+UPDATE timers SET status='fired', last_fired_at=? WHERE id=? AND status='pending'`,
+			now, t.ID)
 	}
 	if err != nil {
 		return fmt.Errorf("store: mark timer fired %q: %w", t.ID, err)
@@ -719,6 +931,7 @@ func (s *Store) Prune(ctx context.Context, cutoff time.Time) (int64, error) {
 		`DELETE FROM inbox WHERE status IN ('done','failed') AND updated_at < ?`,
 		`DELETE FROM outbox WHERE status IN ('sent','dead') AND created_at < ?`,
 		`DELETE FROM timers WHERE status='fired' AND due_at < ?`,
+		`DELETE FROM timers WHERE status='cancelled' AND created_at > 0 AND created_at < ?`,
 		`DELETE FROM approvals WHERE status IN ('approved','rejected') AND resolved_at > 0 AND resolved_at < ?`,
 		`DELETE FROM dedup WHERE seen_at < ?`,
 	}

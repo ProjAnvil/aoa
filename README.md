@@ -35,11 +35,11 @@ primitives.
 
 | Primitive | Where | Mechanism |
 | --- | --- | --- |
-| Event inbox | `internal/ingress/`, `internal/store/` | persist then ACK; `dedup` tombstones; lease enforces one active worker; batch events into one run |
-| Timers | `internal/store/`, `internal/runtime/scheduler.go` | durable follow-up / periodic rows; scheduler writes inbox events |
-| Memory | `internal/memory/` | `instructions.md`, `index.md`, `reported.md`, `progress/<task>.md` |
-| Permissions | `internal/permission/`, `internal/agent/` | classifier, HITL suspension, `SafeProxy` credential injection |
-| Outbox | `internal/store/`, `internal/runtime/dispatcher.go` | rate-limited delivery; approval cards bypass the limit |
+| Event inbox | `internal/ingress/`, `pkg/store/` | persist then ACK; `dedup` tombstones; lease enforces one active worker; batch events into one run |
+| Timers | `pkg/store/`, `pkg/runtime/scheduler.go` | durable follow-up / periodic rows; scheduler writes inbox events |
+| Memory | `pkg/memory/` | `instructions.md`, `index.md`, `reported.md`, `progress/<task>.md` |
+| Permissions | `pkg/permission/`, `pkg/agent/` | classifier, HITL suspension, `SafeProxy` credential injection |
+| Outbox | `pkg/store/`, `pkg/runtime/dispatcher.go` | rate-limited delivery; approval cards bypass the limit |
 
 A run has exactly three endings: queue one message, do nothing, or suspend
 waiting for approval. The session stays checkpointed; the worker immediately
@@ -120,6 +120,26 @@ Key environment variables: `AOA_DB`, `AOA_CKPT_DB`, `AOA_MEMORY_DIR`,
 Signed clients use `ingress.SignatureHeaderValue` for `X-AOA-Signature` and
 send `X-AOA-Timestamp`.
 
+## Embedding in a host agent
+
+Import the public packages under `pkg/`: `aoa`, `store`, `runtime`, `agent`,
+`memory`, `permission`, and `telemetry`. The HTTP, ingress, RPC, and MCP
+adapters stay internal and are not part of the embedding API.
+
+Write events with `store.Enqueue`. Read and edit schedules with
+`store.ListTimers`, `GetTimer`, `UpdateTimer`, and `CancelTimer`. Render
+outbox rows in the host UI with `runtime.DispatcherConfig.Deliver`. Add host
+tools through `agent.Scope.ExtraTools`; add host instructions through
+`ExtraSystemPrompt`. Set `Middleware` to replace the default HITL stack when
+the host owns approvals.
+
+`store.FromDB(db)` shares one SQLite file with the host. It applies the aoa
+schema and leaves the host connection open. The host owns the connection and
+its pool. The worker and dispatcher leases assume one process runs each loop.
+Run inbox, scheduler, and dispatcher loops in one deployment. Other workers
+may use the store API without running the loops. Split deployments into many
+loop processes will compete for leases and duplicate timer wake-ups.
+
 ## OrbStack examples
 
 Eight compose groups, each named `aoa_example_<name>`: `ollama`,
@@ -140,7 +160,7 @@ The `qwen2.5:0.5b` model (~397 MB) is pulled once into the shared
 
 ## Observability
 
-`internal/telemetry/` provides JSON `log/slog` output, W3C `traceparent`
+`pkg/telemetry/` provides JSON `log/slog` output, W3C `traceparent`
 correlation, payload redaction, atomic counters, `/metrics`, access logs, and
 panic recovery. Every log line carries `component`, `trace_id`, `session_id`,
 and `event_id`.

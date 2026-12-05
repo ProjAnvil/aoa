@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // Route binds one HTTP path to one decoder.

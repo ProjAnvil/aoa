@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 func testStore(t *testing.T) *Store {

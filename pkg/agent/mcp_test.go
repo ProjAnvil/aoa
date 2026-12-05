@@ -10,9 +10,9 @@ import (
 	"github.com/projanvil/langchain-golang/langchain/agents/middleware"
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 func testScopeExtra(t *testing.T) Scope {

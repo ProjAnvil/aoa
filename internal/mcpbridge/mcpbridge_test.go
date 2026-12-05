@@ -11,7 +11,7 @@ import (
 	coretools "github.com/projanvil/langchain-golang/core/tools"
 	langmcp "github.com/projanvil/langchain-golang/partners/mcp"
 
-	"github.com/projanvil/aoa/internal/permission"
+	"github.com/projanvil/aoa/pkg/permission"
 )
 
 type stubTool struct {

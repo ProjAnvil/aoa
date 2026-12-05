@@ -7,8 +7,8 @@ import (
 	"net/http"
 
 	"github.com/projanvil/aoa/internal/ingress"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // ServerConfig wires the ingress. Routes defaults to one CloudEvents route

@@ -15,7 +15,7 @@ import (
 	"github.com/projanvil/langchain-golang/langchain/agents/middleware"
 	langmcp "github.com/projanvil/langchain-golang/partners/mcp"
 
-	"github.com/projanvil/aoa/internal/permission"
+	"github.com/projanvil/aoa/pkg/permission"
 	coretools "github.com/projanvil/langchain-golang/core/tools"
 )
 

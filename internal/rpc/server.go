@@ -14,11 +14,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/projanvil/aoa/internal/aoa"
 	"github.com/projanvil/aoa/internal/ingress"
 	"github.com/projanvil/aoa/internal/rpc/aoav1"
-	"github.com/projanvil/aoa/internal/store"
-	"github.com/projanvil/aoa/internal/telemetry"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/store"
+	"github.com/projanvil/aoa/pkg/telemetry"
 )
 
 // Config wires the ControlRPC service.

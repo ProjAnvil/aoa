@@ -11,8 +11,8 @@ import (
 
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 
-	"github.com/projanvil/aoa/internal/aoa"
-	"github.com/projanvil/aoa/internal/store"
+	"github.com/projanvil/aoa/pkg/aoa"
+	"github.com/projanvil/aoa/pkg/store"
 )
 
 func TestCloudEventIngressPersistsAndDeduplicates(t *testing.T) {

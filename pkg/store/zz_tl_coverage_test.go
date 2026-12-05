@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/projanvil/aoa/internal/aoa"
+	"github.com/projanvil/aoa/pkg/aoa"
 )
 
 func tlClosedStore(t *testing.T) *Store {

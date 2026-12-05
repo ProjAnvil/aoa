@@ -26,11 +26,11 @@
 
 | 原语 | 文件 | 机制 |
 | --- | --- | --- |
-| 事件收件箱 | `internal/ingress/`、`internal/store/` | 落库后立即 ACK；`dedup` 墓碑去重；租约保证单活跃 worker；同批事件合成一次 run |
-| 定时器 | `internal/store/`、`internal/runtime/scheduler.go` | 持久的 follow-up / periodic 行，scheduler 到期写 inbox |
-| 记忆 | `internal/memory/` | `instructions.md`、`index.md`、`reported.md`、`progress/<task>.md` |
-| 权限 | `internal/permission/`、`internal/agent/` | 分类器、HITL 挂起、`SafeProxy` 凭证注入 |
-| 发件箱 | `internal/store/`、`internal/runtime/dispatcher.go` | 限速投递；审批卡不限速 |
+| 事件收件箱 | `internal/ingress/`、`pkg/store/` | 落库后立即 ACK；`dedup` 墓碑去重；租约保证单活跃 worker；同批事件合成一次 run |
+| 定时器 | `pkg/store/`、`pkg/runtime/scheduler.go` | 持久的 follow-up / periodic 行，scheduler 到期写 inbox |
+| 记忆 | `pkg/memory/` | `instructions.md`、`index.md`、`reported.md`、`progress/<task>.md` |
+| 权限 | `pkg/permission/`、`pkg/agent/` | 分类器、HITL 挂起、`SafeProxy` 凭证注入 |
+| 发件箱 | `pkg/store/`、`pkg/runtime/dispatcher.go` | 限速投递；审批卡不限速 |
 
 一次 run 只有三种结局：写一条 outbox、什么都不写、挂起等审批。session 已 checkpoint，worker 立刻处理下一批。
 
@@ -74,6 +74,14 @@ curl -X POST localhost:8080/events \
 
 签名客户端用 `ingress.SignatureHeaderValue` 计算 `X-AOA-Signature`，并传 `X-AOA-Timestamp`。
 
+## 嵌入宿主 agent
+
+公开包在 `pkg/` 下：`aoa`、`store`、`runtime`、`agent`、`memory`、`permission`、`telemetry`。HTTP、ingress、RPC、MCP 适配层保持在 `internal/`，不属于嵌入 API。
+
+用 `store.Enqueue` 写入事件。用 `store.ListTimers`、`GetTimer`、`UpdateTimer`、`CancelTimer` 读写定时任务。用 `runtime.DispatcherConfig.Deliver` 把发件箱消息渲染到宿主界面。用 `agent.Scope.ExtraTools` 添加宿主工具，用 `ExtraSystemPrompt` 添加宿主指令。宿主自己管审批时，用 `Middleware` 替换默认 HITL。
+
+`store.FromDB(db)` 与宿主共用 SQLite 文件。它建 aoa 表，不关闭宿主连接。连接和连接池归宿主所有。worker 与 dispatcher 的租约假设每个循环只有一个进程。inbox、scheduler、dispatcher 三个循环要在同一部署里各跑一份。其他 worker 只用 store API，不跑循环。多进程各跑一份循环会争抢租约，并重复触发定时器。
+
 ## OrbStack 示例
 
 八个 container group，各自 `aoa_example_<name>`：`ollama`、`langchain-golang`、`cloudevents`、`dapr`、`kubernetes`、`nats`、`kafka`、`watermill`。
@@ -90,7 +98,7 @@ make -C examples validate       # 校验八个 compose 文件
 
 ## 可观测性
 
-`internal/telemetry/` 提供 JSON `log/slog`、W3C `traceparent` 关联、payload 脱敏、原子计数、`/metrics`、访问日志和 panic 恢复。每条日志带 `component`、`trace_id`、`session_id`、`event_id`。
+`pkg/telemetry/` 提供 JSON `log/slog`、W3C `traceparent` 关联、payload 脱敏、原子计数、`/metrics`、访问日志和 panic 恢复。每条日志带 `component`、`trace_id`、`session_id`、`event_id`。
 
 `GET /healthz`、`GET /readyz`、`GET /metrics`。
 

@@ -12,8 +12,8 @@ import (
 	"github.com/projanvil/langchain-golang/core/schema"
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 
-	"github.com/projanvil/aoa/internal/memory"
-	"github.com/projanvil/aoa/internal/permission"
+	"github.com/projanvil/aoa/pkg/memory"
+	"github.com/projanvil/aoa/pkg/permission"
 )
 
 // errProxy always refuses an outbound request, so the external-request and
