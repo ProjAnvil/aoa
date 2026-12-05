@@ -54,6 +54,8 @@ type Scope struct {
 	TraceID        string
 	RecursionLimit int
 	Approved       bool
+	ExtraTools     []coretools.Tool
+	ExtraHITL      map[string]middleware.InterruptConfig
 	sent           *runOnce
 }
 
@@ -109,17 +111,25 @@ Store only facts that cannot be queried elsewhere. Store pointers for the rest.
 		return nil, err
 	}
 
-	hitl := middleware.NewInterruptHumanInTheLoopMiddleware(
-		map[string]middleware.InterruptConfig{
-			"aoa_rollback": {
-				AllowedDecisions: []middleware.DecisionType{
-					middleware.DecisionApprove,
-					middleware.DecisionReject,
-				},
-				Description: "Production change requires human approval.",
+	hitlConfig := map[string]middleware.InterruptConfig{
+		"aoa_rollback": {
+			AllowedDecisions: []middleware.DecisionType{
+				middleware.DecisionApprove,
+				middleware.DecisionReject,
 			},
+			Description: "Production change requires human approval.",
 		},
-	)
+	}
+	for name, cfg := range scope.ExtraHITL {
+		if name == "" {
+			return nil, fmt.Errorf("agent: extra HITL name is empty")
+		}
+		if _, exists := hitlConfig[name]; exists {
+			return nil, fmt.Errorf("agent: duplicate HITL tool %q", name)
+		}
+		hitlConfig[name] = cfg
+	}
+	hitl := middleware.NewInterruptHumanInTheLoopMiddleware(hitlConfig)
 
 	return prebuilt.CreateReactAgent(model, tools,
 		agents.WithAgentCheckpointer(saver),

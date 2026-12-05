@@ -2,7 +2,13 @@ GO ?= go
 COVER_THRESHOLD ?= 90
 COVER_FILE ?= coverage.out
 
-.PHONY: build test race cover cover-check fuzz vet fmt check clean tidy
+.PHONY: build test race cover cover-check fuzz vet fmt check clean tidy proto
+
+proto:
+	protoc -I proto \
+		--go_out=. --go_opt=module=github.com/projanvil/aoa \
+		--connect-go_out=. --connect-go_opt=module=github.com/projanvil/aoa \
+		proto/aoa/v1/control.proto
 
 build:
 	$(GO) build ./...

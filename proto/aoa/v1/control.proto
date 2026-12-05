@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package aoa.v1;
+
+option go_package = "github.com/projanvil/aoa/internal/rpc/aoav1;aoav1";
+
+// Control exposes the durable inbox and the approval path to other languages.
+// Every mutation stays idempotent through the SourceID dedup key.
+service Control {
+  rpc Enqueue(EnqueueRequest) returns (EnqueueResponse);
+  rpc Approve(ApproveRequest) returns (ApproveResponse);
+}
+
+message EnqueueRequest {
+  string source_id = 1;
+  string kind = 2;
+  string session_id = 3;
+  string payload = 4;
+}
+
+message EnqueueResponse {
+  bool inserted = 1;
+}
+
+message ApproveRequest {
+  string approval_id = 1;
+  string decision = 2;
+}
+
+message ApproveResponse {
+  bool inserted = 1;
+}

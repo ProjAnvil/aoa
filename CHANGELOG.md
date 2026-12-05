@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- MCP tool loading through `AOA_MCP_CONFIG` or `AOA_MCP_CONFIG_PATH`.
+  Tools pass through the AOA classifier and HITL middleware.
+- ConnectRPC `aoa.v1.Control` service with `Enqueue` and `Approve`.
+  The service supports Connect, gRPC, and gRPC-Web on the existing HTTP port.
+
 ### Changed
 
 - Pin `github.com/projanvil/langchain-golang` to `v0.15.0`.
@@ -17,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verification
 
-- `make check`: tidy, fmt, vet, `-race`, and 94.7% coverage pass.
+- `make check`: tidy, fmt, vet, `-race`, and 92.9% coverage pass.
 - `make fuzz`: `FuzzCloudEventsDecoder` pass.
 - Eight of eight compose files pass `docker compose config`.
 

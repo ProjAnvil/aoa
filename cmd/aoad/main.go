@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"github.com/projanvil/langchain-golang/core/language"
 	"github.com/projanvil/langchain-golang/langchain/chatmodels"
 	checkpointserde "github.com/projanvil/langchain-golang/langgraph/checkpoint/serde"
@@ -30,8 +32,11 @@ import (
 	"github.com/projanvil/aoa/internal/agent"
 	"github.com/projanvil/aoa/internal/httpserver"
 	"github.com/projanvil/aoa/internal/ingress"
+	"github.com/projanvil/aoa/internal/mcpbridge"
 	"github.com/projanvil/aoa/internal/memory"
 	"github.com/projanvil/aoa/internal/permission"
+	"github.com/projanvil/aoa/internal/rpc"
+	"github.com/projanvil/aoa/internal/rpc/aoav1/aoav1connect"
 	"github.com/projanvil/aoa/internal/runtime"
 	"github.com/projanvil/aoa/internal/store"
 	"github.com/projanvil/aoa/internal/telemetry"
@@ -154,6 +159,23 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("resolve model: %w", err)
 	}
 
+	mcpRaw, err := mcpbridge.LoadFromFile(os.Getenv("AOA_MCP_CONFIG_PATH"))
+	if err != nil {
+		return err
+	}
+	if inline := os.Getenv("AOA_MCP_CONFIG"); inline != "" {
+		mcpRaw = inline
+	}
+	mcpSet, err := mcpbridge.Open(ctx, mcpRaw, logger)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := mcpSet.Close(); err != nil {
+			logger.Warn("close MCP servers", "error", err)
+		}
+	}()
+
 	proxy, err := permission.NewSafeProxy(
 		os.Getenv("AOA_PROXY_TOKEN"),
 		env("AOA_PROXY_ALLOWLIST", ""),
@@ -167,12 +189,14 @@ func run(ctx context.Context) error {
 		Memory:         mem,
 		Saver:          saver,
 		Model:          model,
-		Classifier:     permission.DefaultClassifier(),
+		Classifier:     mcpSet.Classifier,
 		Proxy:          proxy,
 		Logger:         logger,
 		Metrics:        metrics,
 		RunTimeout:     5 * time.Minute,
 		RecursionLimit: 64,
+		ExtraTools:     mcpSet.Tools,
+		ExtraHITL:      mcpSet.HITL,
 	})
 	scheduler := runtime.NewScheduler(runtime.SchedulerConfig{
 		Store: st, Logger: logger, Metrics: metrics,
@@ -216,9 +240,19 @@ func run(ctx context.Context) error {
 		Metrics:      metrics,
 	})
 	addr := env("AOA_ADDR", ":8080")
+	root := http.NewServeMux()
+	root.Handle("/", ingressServer.Handler())
+	rpcPath, rpcHandler := aoav1connect.NewControlHandler(
+		rpc.NewService(rpc.Config{
+			Sink: sink, Store: st, Token: os.Getenv("AOA_RPC_TOKEN"),
+			Logger: logger, Metrics: metrics,
+		}),
+		connect.WithInterceptors(rpc.TokenInterceptor(os.Getenv("AOA_RPC_TOKEN")), rpc.TraceInterceptor()),
+	)
+	root.Handle(rpcPath, rpcHandler)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           ingressServer.Handler(),
+		Handler:           root,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

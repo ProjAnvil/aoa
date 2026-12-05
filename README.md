@@ -66,6 +66,34 @@ Strategy/Factory/Chain-of-Responsibility/Decorator implementations in
 Enable HTTP adapters with `AOA_ADAPTERS=cloudevents,dapr,webhook,kubernetes`;
 enable broker listeners with `AOA_BROKERS=nats,kafka`.
 
+## MCP tools and ConnectRPC
+
+`AOA_MCP_CONFIG` accepts inline JSON. `AOA_MCP_CONFIG_PATH` reads the same
+document from a file. Inline JSON wins when both are set. The document has
+`servers`, optional `block_tools`, and optional `defer_tools`. Each server
+uses either `url` with optional `headers`, or `command` with `args` and `env`.
+Tool names are namespaced by langchain-golang as `{server}_{tool}`. Every MCP
+tool passes through the AOA classifier. Deferred tools get one HITL config
+entry inside the same middleware; AOA never installs a second HITL stack.
+
+```json
+{
+  "servers": {
+    "docs": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": {"Authorization": "Bearer redacted"}
+    }
+  },
+  "block_tools": ["docs_drop"],
+  "defer_tools": ["docs_rollback"]
+}
+```
+
+ConnectRPC exposes `aoa.v1.Control` with `Enqueue` and `Approve`. The service
+shares the HTTP port and mounts at `/aoa.v1.Control/`. Set `AOA_RPC_TOKEN` to
+require `Authorization: Bearer <token>`. Connect, gRPC, and gRPC-Web clients
+all work. Regenerate stubs with `make proto`.
+
 ## Quick start
 
 ```bash

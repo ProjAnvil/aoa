@@ -54,6 +54,25 @@ func (c *RulesClassifier) Classify(toolName string, args map[string]any) Decisio
 	return Allow
 }
 
+// NewRulesClassifier builds a deterministic classifier with explicit rule
+// sets. Callers copy the maps, so later config mutation cannot change a live
+// classifier.
+func NewRulesClassifier(block, deferTools map[string]bool, phrases []string) *RulesClassifier {
+	return &RulesClassifier{
+		BlockTools:   copySet(block),
+		DeferTools:   copySet(deferTools),
+		BlockPhrases: append([]string(nil), phrases...),
+	}
+}
+
+func copySet(src map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
 // DefaultClassifier reviews the two privileged tools in this service.
 func DefaultClassifier() *RulesClassifier {
 	return &RulesClassifier{

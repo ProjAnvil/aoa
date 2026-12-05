@@ -17,6 +17,8 @@ import (
 	"github.com/projanvil/langchain-golang/core/language"
 
 	"github.com/projanvil/langchain-golang/core/messages"
+	coretools "github.com/projanvil/langchain-golang/core/tools"
+	"github.com/projanvil/langchain-golang/langchain/agents/middleware"
 	"github.com/projanvil/langchain-golang/langgraph/checkpoint"
 	graphpkg "github.com/projanvil/langchain-golang/langgraph/graph"
 	"github.com/projanvil/langchain-golang/langgraph/types"
@@ -44,6 +46,8 @@ type WorkerConfig struct {
 	MaxAttempts    int
 	RunTimeout     time.Duration
 	RecursionLimit int
+	ExtraTools     []coretools.Tool
+	ExtraHITL      map[string]middleware.InterruptConfig
 	Clock          func() time.Time
 	Logger         *slog.Logger
 	Metrics        *telemetry.Metrics
@@ -241,6 +245,8 @@ func (w *Worker) scope(sessionID, taskID, traceID string, approved bool) agent.S
 		TraceID:        traceID,
 		RecursionLimit: w.cfg.RecursionLimit,
 		Approved:       approved,
+		ExtraTools:     w.cfg.ExtraTools,
+		ExtraHITL:      w.cfg.ExtraHITL,
 	}
 }
 

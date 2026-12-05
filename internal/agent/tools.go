@@ -307,6 +307,21 @@ func buildTools(scope Scope) ([]coretools.Tool, error) {
 	}
 	tools = append(tools, drop)
 
+	seen := make(map[string]bool, len(tools)+len(scope.ExtraTools))
+	for _, t := range tools {
+		seen[t.Name()] = true
+	}
+	for _, t := range scope.ExtraTools {
+		if t == nil {
+			return nil, fmt.Errorf("agent: external tool is nil")
+		}
+		if seen[t.Name()] {
+			return nil, fmt.Errorf("agent: duplicate tool name %q", t.Name())
+		}
+		seen[t.Name()] = true
+		tools = append(tools, t)
+	}
+
 	guarded := make([]coretools.Tool, 0, len(tools))
 	for _, t := range tools {
 		guarded = append(guarded, &guardedTool{
