@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Pin `github.com/projanvil/langchain-golang` to `v0.15.0`.
+- Pin `github.com/projanvil/langchain-golang/langgraph/checkpoint/sqlite` to
+  `v0.3.9`.
+- Remove both local `replace` directives from `go.mod`.
+- Remove the `langchain_golang` bind mounts from the compose examples.
+
+### Verification
+
+- `make check`: tidy, fmt, vet, `-race`, and 94.7% coverage pass.
+- `make fuzz`: `FuzzCloudEventsDecoder` pass.
+- Eight of eight compose files pass `docker compose config`.
+
 ## [v0.1.1] - 2026-11-27
 
 Patch release. It fixes the packaging defect in v0.1.0 and raises the test gate.

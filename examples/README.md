@@ -4,16 +4,15 @@ Each directory is one container group. The project name is fixed as
 `aoa_example_<name>` via the top-level Compose `name:` key.
 
 The `builder` service compiles `aoad` and `aoa-probe`. It mounts the repo
-root read-only at `/work/aoa` and `langchain_golang` at
-`/work/langchain_port/langchain_golang`, matching the `replace` path in
-`go.mod`. Builds use `CGO_ENABLED=0 GOOS=linux GOARCH=arm64`; the static
-binaries run directly in `alpine:3.20`.
+root read-only at `/work/aoa`. Go downloads the pinned remote
+`langchain-golang` modules through the module proxy. Builds use
+`CGO_ENABLED=0 GOOS=linux GOARCH=arm64`; the static binaries run directly in
+`alpine:3.20`.
 
 ## Prerequisites
 
 - OrbStack 2.x, Docker 29+, Compose v2.
 - Apple Silicon (`arm64`), 64 GB RAM.
-- `langchain_port/langchain_golang` at `../../../langchain_port/langchain_golang`.
 
 ## Model
 

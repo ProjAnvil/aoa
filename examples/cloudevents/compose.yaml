@@ -14,7 +14,6 @@ services:
       GOCACHE: /gocache
     volumes: &buildvol
       - ../..:/work/aoa:ro
-      - ../../../langchain_port/langchain_golang:/work/langchain_port/langchain_golang:ro
       - ./bin:/out
       - gomodcache:/gomodcache
       - gocache:/gocache

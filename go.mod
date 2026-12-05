@@ -8,8 +8,8 @@ require (
 	github.com/cloudevents/sdk-go/v2 v2.15.2
 	github.com/google/uuid v1.6.0
 	github.com/nats-io/nats.go v1.56.0
-	github.com/projanvil/langchain-golang v0.11.1
-	github.com/projanvil/langchain-golang/langgraph/checkpoint/sqlite v0.0.0
+	github.com/projanvil/langchain-golang v0.15.0
+	github.com/projanvil/langchain-golang/langgraph/checkpoint/sqlite v0.3.9
 	github.com/redis/go-redis/v9 v9.22.0
 	github.com/segmentio/kafka-go v0.4.51
 	modernc.org/sqlite v1.38.2
@@ -59,7 +59,3 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
-
-replace github.com/projanvil/langchain-golang => ../langchain_port/langchain_golang
-
-replace github.com/projanvil/langchain-golang/langgraph/checkpoint/sqlite => ../langchain_port/langchain_golang/langgraph/checkpoint/sqlite
